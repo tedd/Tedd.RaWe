@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tedd.RaWe · A .NET 11 HTTP/1.1 server</title>
+  <meta name="description" content="An experimental HTTP/1.1 server with synchronous byte-span handlers, persistent connections and ordered pipelines. Compare loopback throughput with Kestrel.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://tedd.no/shared/project.css">
+  <script src="https://tedd.no/shared/project.js"></script>
+</head>
+<body>
+  <header><nav><a class="brand" href="#top">TEDD / RAWE</a><a href="#benchmarks">Benchmarks</a><a href="https://github.com/tedd/Tedd.RaWe" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></header>
+  <main id="top">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Tedd.RaWe / .NET 11</p>
+        <h1>HTTP/1.1 in <em>four byte spans.</em></h1>
+        <p>RaWe is an experimental HTTP server built on TCP sockets. A synchronous handler receives the method, raw target, headers and decoded body. Return a status and a body, and RaWe copies the reply before it reuses the receive buffer.</p>
+      </div>
+      <figure>
+        <figcaption>One request · echo handler</figcaption>
+        <pre><code><b>POST</b> /echo HTTP/1.1
+Host: localhost
+Content-Length: 5
+
+hello</code></pre>
+        <pre><code>HTTP/1.1 <b>200 OK</b>
+Content-Length: 5
+
+hello</code></pre>
+      </figure>
+    </section>
+    <section id="benchmarks">
+      <p class="eyebrow">Loopback / requests per second</p>
+      <h2>How much does pipelining help?</h2>
+      <p>With 32 simultaneous connections, each client sent a mix of ping, health, 256-byte echo and missing-route requests. At depth 16, each connection could have 16 requests in flight. The client checked every reply.</p>
+      <table>
+        <caption>Median throughput over six paired runs</caption>
+        <thead><tr><th>Depth</th><th>RaWe</th><th>Kestrel</th><th>Ratio</th></tr></thead>
+        <tbody>
+          <tr><th>1</th><td>97,758</td><td>78,904</td><td>1.24×</td></tr>
+          <tr><th>16</th><td>1,380,273</td><td>827,137</td><td>1.67×</td></tr>
+        </tbody>
+      </table>
+      <p>Windows x64, Ryzen 9 5950X, .NET 11.0.1. Each run used one second of warmup and three seconds of measurement on the same machine as the client. Results varied, especially at depth 1, where Kestrel ranged from 21,728 to 81,786 requests per second. The two hosts use different routing and body handling.</p>
+      <h2>Where it fits</h2>
+      <p>Use RaWe on trusted test networks. It supports keep-alive, ordered pipelines and chunked requests. Headers are limited to 16 KiB and decoded bodies to 1 MiB. Use a general-purpose server for public traffic, TLS, upgrades or streaming.</p>
+    </section>
+  </main>
+</body>
+</html>
