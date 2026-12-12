@@ -1,13 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4">
       <PrivateAssets>all</PrivateAssets>
@@ -20,25 +17,10 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="9.0.6" />
-  </ItemGroup>
-
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
-
-  
   <ItemGroup>
-    <Compile Include="..\Tedd.RaWe.Server\**\*.cs" Exclude="..\Tedd.RaWe.Server\bin\**\*;..\Tedd.RaWe.Server\obj\**\*">
-      <Link>Tedd.RaWe.Server\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
+    <ProjectReference Include="../Tedd.RaWe.Server/Tedd.RaWe.Server.csproj" />
   </ItemGroup>
-
-  
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\Tedd.ZeroAllocationLogger\src\Tedd.ZeroAllocationLogger\Tedd.ZeroAllocationLogger.csproj" />
-  </ItemGroup>
-
 </Project>
