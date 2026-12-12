@@ -9,6 +9,15 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+
+    <!--<GCHeapHardLimit>536870912</GCHeapHardLimit>
+    <GCHeapHardLimitPercent>75</GCHeapHardLimitPercent>-->
+  </PropertyGroup>
+
+
   <ItemGroup>
     <ProjectReference Include="..\Tedd.RaWe.Server\Tedd.RaWe.Server.csproj" />
   </ItemGroup>

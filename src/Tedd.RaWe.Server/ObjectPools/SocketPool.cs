@@ -11,18 +11,7 @@ namespace Tedd.RaWe.Server.ObjectPools;
 /// </summary>
 public sealed class SocketPool : IDisposable
 {
-    private readonly DefaultObjectPool<Socket> _pool;
-
-    ///// <summary>
-    ///// Initializes a new instance of the SocketPool class with a default policy.
-    ///// </summary>
-    ///// <param name="maximumRetained">The maximum number of objects to retain in the pool.</param>
-    //public SocketPool(int maximumRetained = 100)
-    //{
-    //    // The policy is an implementation detail, hidden from the consumer.
-    //    var policy = new SocketPooledObjectPolicy();
-    //    _pool = new DefaultObjectPool<Socket>(policy, maximumRetained);
-    //}
+    private readonly DisposableObjectPool<Socket> _pool;
 
     /// <summary>
     /// Initializes a new instance of the SocketPool class with a specific socket configuration.
@@ -37,9 +26,12 @@ public sealed class SocketPool : IDisposable
         ProtocolType protocolType = ProtocolType.Tcp,
         int maximumRetained = 100)
     {
+        if (maximumRetained <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumRetained), "Maximum retained must be a positive integer.");
+
         // This constructor still hides the policy, but allows configuration.
         var policy = new SocketPooledObjectPolicy(addressFamily, socketType, protocolType);
-        _pool = new DefaultObjectPool<Socket>(policy, maximumRetained);
+        _pool = new(policy, maximumRetained);
     }
 
     /// <summary>
@@ -62,16 +54,9 @@ public sealed class SocketPool : IDisposable
 
     /// <summary>
     /// Disposes of the resources used by the pool.
-    /// Note: DefaultObjectPool does not implement IDisposable. If the pooled
-    /// objects themselves were IDisposable and the policy handled their disposal,
-    /// you might add more complex logic here. In this simplified facade,
-    /// we primarily rely on GC for the pool object itself.
     /// </summary>
     public void Dispose()
     {
-        // DefaultObjectPool<T> itself doesn't implement IDisposable.
-        // If the policy or the objects it creates needed explicit cleanup
-        // when the pool is destroyed, you would handle that here.
-        // For this scenario, letting the pool be garbage collected is sufficient.
+        _pool.Dispose();
     }
 }

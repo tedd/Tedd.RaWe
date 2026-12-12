@@ -46,7 +46,8 @@ public class SocketPooledObjectPolicy : IPooledObjectPolicy<Socket>
             ReceiveTimeout = Constants.SocketReceiveTimeoutMs,
             SendBufferSize = Constants.SocketSendBufferSize,
             ReceiveBufferSize = Constants.SocketReceiveBufferSize,
-            LingerState = new LingerOption(false, 1) // We will handle flushing before closing manually
+            LingerState = new LingerOption(false, 1), // We will handle flushing before closing manually
+            Blocking = false
         };
     }
 

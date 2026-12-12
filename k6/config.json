@@ -1,0 +1,15 @@
+{
+  "scenarios": {
+    "constant_load_test": {
+      "executor": "constant-arrival-rate",
+      "rate": 30000,
+      "timeUnit": "1s",
+      "duration": "30s",
+      "preAllocatedVUs": 350,
+      "gracefulStop": "30s"
+    }
+  },
+  "noConnectionReuse": false,
+  "insecureSkipTLSVerify": true,
+  "userAgent": "MyK6UserAgentString/1.0"
+}
