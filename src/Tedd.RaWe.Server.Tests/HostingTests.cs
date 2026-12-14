@@ -23,6 +23,25 @@ public class HostingTests
     public record Message(string Text);
 
     [Fact]
+    public async Task DisconnectCancelsPendingApplicationWork()
+    {
+        await using var app = Create();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.MapGet("/", async context =>
+        {
+            using var registration = context.RequestAborted.Register(() => cancelled.TrySetResult());
+            await context.Response.WriteAsync("waiting");
+            await Task.Delay(Timeout.Infinite, context.RequestAborted);
+        });
+        await app.StartAsync();
+        using var client = Client(app);
+        using var response = await client.GetAsync("/", HttpCompletionOption.ResponseHeadersRead);
+        client.Dispose();
+        response.Dispose();
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task RoutesJsonAndRunsMiddlewareCallbacks()
     {
         await using var app = Create();

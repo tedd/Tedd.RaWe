@@ -35,6 +35,8 @@ internal sealed class RaWeApplication<TContext>(IHttpApplication<TContext> appli
         features.Set<IHttpResponseFeature>(response);
         features.Set<IHttpResponseBodyFeature>(response.Output);
 
+        using var monitor = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var disconnect = WatchDisconnectAsync(socket, lifetime, monitor.Token);
         TContext context = default!;
         bool created = false;
         Exception? failure = null;
@@ -59,6 +61,8 @@ internal sealed class RaWeApplication<TContext>(IHttpApplication<TContext> appli
         }
         finally
         {
+            await monitor.CancelAsync();
+            await disconnect;
             await response.FinishAsync(logger);
             if (created)
             {
@@ -66,6 +70,19 @@ internal sealed class RaWeApplication<TContext>(IHttpApplication<TContext> appli
                 catch (Exception ex) { logger.LogError(ex, "Request disposal failed"); }
             }
         }
+    }
+
+    // Peek leaves the next pipelined request for the HTTP parser.
+    private static async Task WatchDisconnectAsync(Socket socket, RequestLifetime lifetime, CancellationToken token)
+    {
+        try
+        {
+            if (await socket.ReceiveAsync(new byte[1], SocketFlags.Peek, token) != 0) return;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+        lifetime.Abort();
     }
 
     private static HttpRequestFeature Parse(IncomingRequest input)
