@@ -3,11 +3,18 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-if (args.Length != 2) throw new ArgumentException("Supply RaWe and Kestrel host DLL paths.");
-string directory = Path.Combine(Path.GetTempPath(), "Tedd.DotNetLab");
+bool realistic = args.Length == 3 && args[2] == "--realistic";
+if (args.Length != 2 && !realistic)
+    throw new ArgumentException("Supply RaWe and Kestrel host DLL paths and optionally --realistic.");
+Workload[] workloads = realistic
+    ? [new("api", 32, 1), new("api", 32, 8), new("upload", 8, 1)]
+    : [new("small", 32, 1), new("small", 32, 16)];
+string directory = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? Path.GetTempPath(), "Tedd.DotNetLab");
 Directory.CreateDirectory(directory);
 string mutex = Path.Combine(directory, "measurement.lock");
-Console.WriteLine("pair,server,depth,requests,rps");
+Console.WriteLine(realistic
+    ? "pair,server,workload,clients,depth,requests,rps"
+    : "pair,server,depth,requests,rps");
 for (int pair = 1; pair <= 6; pair++)
 {
     if (pair > 1) await Task.Delay(750);
@@ -26,11 +33,12 @@ for (int pair = 1; pair <= 6; pair++)
             string line = await host.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
                 ?? throw new IOException("Host exited before binding.");
             int port = raw ? IPEndPoint.Parse(line.Split(' ')[^1]).Port : new Uri(line).Port;
-            foreach (int depth in new[] { 1, 16 })
+            foreach (var workload in workloads)
             {
-                await MeasureAsync(port, depth, 1);
-                var result = await MeasureAsync(port, depth, 3);
-                Console.WriteLine($"{pair},{(raw ? "RaWe" : "Kestrel")},{depth},{result.Count},{result.Rate:F0}");
+                await MeasureAsync(port, workload, realistic ? 2 : 1);
+                var result = await MeasureAsync(port, workload, realistic ? 5 : 3);
+                string details = realistic ? $",{workload.Name},{workload.Clients}" : "";
+                Console.WriteLine($"{pair},{(raw ? "RaWe" : "Kestrel")}{details},{workload.Depth},{result.Count},{result.Rate:F0}");
             }
         }
         finally
@@ -50,24 +58,40 @@ static async Task<FileStream> AcquireAsync(string path)
     }
 }
 
-static async Task<(long Count, double Rate)> MeasureAsync(int port, int depth, int seconds)
+static async Task<(long Count, double Rate)> MeasureAsync(int port, Workload workload, int seconds)
 {
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds + 10));
     var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     int connected = 0;
     var timer = new Stopwatch();
-    const int clients = 32;
-    string data = new('x', 256);
+    var (name, clients, depth) = workload;
+    string data = name == "small" ? new('x', 256) : new string('a', 4096);
+    string headers = "Host: localhost\r\n";
+    if (name != "small")
+        headers += "User-Agent: RaWeBench/1.0\r\nAccept: application/json, */*\r\n" +
+            "Accept-Encoding: gzip, br\r\nAccept-Language: en-US,en;q=0.8\r\n" +
+            "X-Request-ID: 12345678-90ab-4cde-8000-0123456789ab\r\n" +
+            $"Cookie: session={new string('s', 256)}\r\n";
     string[] requests = [
-        "GET /ping?i=1 HTTP/1.1\r\nHost: localhost\r\n\r\n",
-        "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 256\r\n\r\n" + data,
-        "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n",
-        "GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        $"GET /ping?i=1 HTTP/1.1\r\n{headers}\r\n",
+        $"POST /echo HTTP/1.1\r\n{headers}Content-Length: {data.Length}\r\n\r\n{data}",
+        $"GET /health HTTP/1.1\r\n{headers}\r\n",
+        $"GET /missing HTTP/1.1\r\n{headers}\r\n"
     ];
     byte[][] bodies = ["PONG"u8.ToArray(), Encoding.ASCII.GetBytes(data), "OK"u8.ToArray(), []];
+    if (name == "upload")
+    {
+        string[] chunks = Enumerable.Range(0, 16).Select(i => new string((char)('A' + i), 4096)).ToArray();
+        string post = $"POST /echo HTTP/1.1\r\n{headers}Content-Type: application/octet-stream\r\n";
+        string fixedBody = string.Concat(chunks);
+        string chunked = string.Concat(chunks.Reverse().Select(c => $"1000\r\n{c}\r\n"));
+        requests = [post + "Content-Length: 65536\r\n\r\n" + fixedBody,
+            post + "Transfer-Encoding: chunked\r\n\r\n" + chunked + "0\r\n\r\n"];
+        bodies = [Encoding.ASCII.GetBytes(fixedBody), Encoding.ASCII.GetBytes(string.Concat(chunks.Reverse()))];
+    }
     var lengths = bodies.Select(b => Encoding.ASCII.GetBytes($"\r\nContent-Length: {b.Length}\r\n")).ToArray();
-    var batches = Enumerable.Range(0, 4).Select(i => Encoding.ASCII.GetBytes(string.Concat(
-        Enumerable.Range(0, depth).Select(j => requests[(i + j) % 4])))).ToArray();
+    var batches = Enumerable.Range(0, requests.Length).Select(i => Encoding.ASCII.GetBytes(string.Concat(
+        Enumerable.Range(0, depth).Select(j => requests[(i + j) % requests.Length])))).ToArray();
     long[] counts = await Task.WhenAll(Enumerable.Range(0, clients).Select(Worker));
     return (counts.Sum(), counts.Sum() / timer.Elapsed.TotalSeconds);
 
@@ -76,7 +100,7 @@ static async Task<(long Count, double Rate)> MeasureAsync(int port, int depth, i
         using var tcp = new TcpClient { NoDelay = true };
         await tcp.ConnectAsync(IPAddress.Loopback, port, deadline.Token);
         var stream = tcp.GetStream();
-        byte[] buffer = new byte[8192];
+        byte[] buffer = new byte[depth * (1024 + bodies.Max(b => b.Length))];
         if (Interlocked.Increment(ref connected) == clients)
         {
             timer.Start();
@@ -86,12 +110,12 @@ static async Task<(long Count, double Rate)> MeasureAsync(int port, int depth, i
         long count = 0;
         while (timer.Elapsed.TotalSeconds < seconds)
         {
-            int first = (int)((id + count) % 4);
+            int first = (int)((id + count) % requests.Length);
             await stream.WriteAsync(batches[first], deadline.Token);
             int offset = 0, end = 0;
             for (int j = 0; j < depth; j++)
             {
-                int route = (first + j) % 4;
+                int route = (first + j) % requests.Length;
                 byte[] expected = bodies[route];
                 int header;
                 while ((header = buffer.AsSpan(offset, end - offset).IndexOf("\r\n\r\n"u8)) < 0 ||
@@ -114,3 +138,5 @@ static async Task<(long Count, double Rate)> MeasureAsync(int port, int depth, i
         return count;
     }
 }
+
+readonly record struct Workload(string Name, int Clients, int Depth);

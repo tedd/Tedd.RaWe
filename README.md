@@ -50,7 +50,28 @@ dotnet "src/Tedd.RaWe.Benchmarks/$bin/Tedd.RaWe.Benchmarks.dll" `
   "src/Tedd.RaWe.KestrelTest.ConsoleUI/$bin/Tedd.RaWe.KestrelTest.ConsoleUI.dll"
 ```
 
-The driver holds an exclusive file handle on `%TEMP%\Tedd.DotNetLab\measurement.lock` for each pair. Each pair starts fresh servers in alternating order on ephemeral loopback ports. At each depth, 32 concurrent connections run for one second of warmup and three seconds of measurement. Requests cycle through ping with a query, a 256-byte POST echo, health and a missing route. Every response must match the expected status, Content-Length and payload.
+The driver holds an exclusive file handle on `%TEMP%\Tedd.DotNetLab\measurement.lock` for each pair. Each pair starts fresh servers in alternating order on ephemeral loopback ports. Every response must match the expected status, Content-Length and payload.
+
+### API and upload workloads
+
+Append `--realistic` to the command above. Each server runs three workloads in order, with two seconds of warmup and five seconds of measurement per workload. These are closed-loop tests. Each client waits for its entire batch of replies before sending the next batch.
+
+- **API** uses 32 connections, first at depth 1 and then at depth 8. Equal shares of requests target ping with a query, a 4 KiB POST echo, health and a missing route. Headers include a 256-byte session value, request ID, user agent, language and encoding preferences.
+- **Upload** uses eight connections at depth 1. Clients alternate 64 KiB fixed-length and chunked POSTs. The 16 chunks carry distinct data in reverse order so a misplaced chunk or stale response fails validation. Kestrel streams fixed-length echoes and buffers chunked echoes in a MemoryStream. RaWe buffers both.
+
+[Six paired runs](src/Tedd.RaWe.Benchmarks/realistic-win-x64.csv) on Windows x64, .NET 11.0.1 and a Ryzen 9 5950X validated 41,352,109 measured responses. The table shows median requests per second and the number of pairs in which RaWe was faster.
+
+| Workload | Depth | RaWe | Kestrel | RaWe wins |
+| --- | ---: | ---: | ---: | ---: |
+| API | 1 | 179,684 | 160,793 | 5/6 |
+| API | 8 | 483,370 | 502,877 | 2/6 |
+| Upload | 1 | 21,570 | 16,374 | 6/6 |
+
+These figures include client validation on the same machine. The [response writer measurements](src/Tedd.RaWe.Benchmarks/response-writer.md) isolate header construction and describe the x64 and EventPipe findings.
+
+### Small requests
+
+The default workload uses 32 concurrent connections, one second of warmup and three seconds of measurement per depth. Requests cycle through ping with a query, a 256-byte POST echo, health and a missing route.
 
 [Six pairs on Windows x64](src/Tedd.RaWe.Benchmarks/loopback-win-x64.csv) with .NET 11.0.1 and a Ryzen 9 5950X yielded these medians, rounded to whole requests per second.
 
