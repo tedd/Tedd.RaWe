@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -21,6 +23,52 @@ public class HostingTests
         new() { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(10) };
 
     public record Message(string Text);
+
+    [Fact]
+    public async Task WebSocketMiddlewareExchangesFrames()
+    {
+        await using var app = Create();
+        app.UseWebSockets();
+        app.MapGet("/", async context =>
+        {
+            using var ws = await context.WebSockets.AcceptWebSocketAsync();
+            var buffer = new byte[16];
+            var frame = await ws.ReceiveAsync(buffer.AsMemory(), context.RequestAborted);
+            await ws.SendAsync(buffer.AsMemory(0, frame.Count), frame.MessageType, true, context.RequestAborted);
+            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+        });
+        await app.StartAsync();
+        using var client = new ClientWebSocket();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await client.ConnectAsync(new UriBuilder(app.Urls.Single()) { Scheme = "ws" }.Uri, timeout.Token);
+        await client.SendAsync("hello"u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
+        byte[] data = new byte[16];
+        var received = await client.ReceiveAsync(data.AsMemory(), timeout.Token);
+        Assert.Equal("hello"u8.ToArray(), data[..received.Count]);
+        await client.CloseAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token);
+    }
+
+    [Fact]
+    public async Task UpgradePreservesBytesAfterRequestHeaders()
+    {
+        await using var app = Create();
+        app.MapGet("/", async context =>
+        {
+            context.Response.Headers.Upgrade = "echo";
+            using var stream = await context.Features.GetRequiredFeature<IHttpUpgradeFeature>().UpgradeAsync();
+            var data = new byte[3];
+            await stream.ReadExactlyAsync(data);
+            await stream.WriteAsync(data);
+        });
+        await app.StartAsync();
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, new Uri(app.Urls.Single()).Port);
+        using var stream = client.GetStream();
+        await stream.WriteAsync("GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\nabc"u8.ToArray());
+        string reply = await new StreamReader(stream).ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.StartsWith("HTTP/1.1 101 Switching Protocols", reply);
+        Assert.EndsWith("\r\n\r\nabc", reply);
+    }
 
     [Fact]
     public async Task DisconnectCancelsPendingApplicationWork()

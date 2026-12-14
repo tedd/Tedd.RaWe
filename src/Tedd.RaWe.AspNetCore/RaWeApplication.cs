@@ -36,7 +36,10 @@ internal sealed class RaWeApplication<TContext>(IHttpApplication<TContext> appli
         features.Set<IHttpResponseBodyFeature>(response.Output);
 
         using var monitor = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var disconnect = WatchDisconnectAsync(socket, lifetime, monitor.Token);
+        using var upgrade = new UpgradeFeature(socket, input, request, response, lifetime.RequestAborted);
+        features.Set<IHttpUpgradeFeature>(upgrade);
+        var disconnect = upgrade.IsUpgradableRequest ? Task.CompletedTask
+            : WatchDisconnectAsync(socket, lifetime, monitor.Token);
         TContext context = default!;
         bool created = false;
         Exception? failure = null;

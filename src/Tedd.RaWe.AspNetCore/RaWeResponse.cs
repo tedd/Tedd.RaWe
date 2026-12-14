@@ -66,14 +66,23 @@ internal sealed class RaWeResponse : IHttpResponseFeature
         return value;
     }
 
-    private async Task StartAsync()
+    internal async Task UpgradeAsync()
+    {
+        StatusCode = 101;
+        headers.Connection = "Upgrade";
+        await StartAsync(upgrade: true);
+        Close = ended = true;
+    }
+
+    private async Task StartAsync(bool upgrade = false)
     {
         if (HasStarted) return;
         aborted.ThrowIfCancellationRequested();
         while (starting.TryPop(out var action)) await action.Run(action.State);
-        if (status is < 200 or > 999) throw new InvalidOperationException("Invalid final status code.");
-        suppressed = head || status is 204 or 205 or 304;
-        if (status == 204) headers.ContentLength = null;
+        if (upgrade ? status != 101 : status is < 200 or > 999)
+            throw new InvalidOperationException("Invalid final status code.");
+        suppressed = upgrade || head || status is 204 or 205 or 304;
+        if (upgrade || status == 204) headers.ContentLength = null;
         if (status == 205) headers.ContentLength = 0;
         if (headers.ContainsKey("Transfer-Encoding"))
             throw new InvalidOperationException("RaWe manages transfer encoding.");
