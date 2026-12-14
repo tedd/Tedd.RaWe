@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.KestrelTest.Conso
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.Benchmarks", "Tedd.RaWe.Benchmarks\Tedd.RaWe.Benchmarks.csproj", "{8E90E1AF-CEF6-4654-8E41-F6002B0801AD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.AspNetCore", "Tedd.RaWe.AspNetCore\Tedd.RaWe.AspNetCore.csproj", "{6EA44385-629E-4AB6-957A-3594045ABF6D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,6 +41,10 @@ Global
 		{8E90E1AF-CEF6-4654-8E41-F6002B0801AD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8E90E1AF-CEF6-4654-8E41-F6002B0801AD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8E90E1AF-CEF6-4654-8E41-F6002B0801AD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

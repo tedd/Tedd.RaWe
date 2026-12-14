@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Tedd.RaWe.Server/Tedd.RaWe.Server.csproj" />
+    <ProjectReference Include="..\Tedd.RaWe.AspNetCore\Tedd.RaWe.AspNetCore.csproj" />
   </ItemGroup>
 </Project>
