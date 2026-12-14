@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.Benchmarks", "Ted
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.AspNetCore", "Tedd.RaWe.AspNetCore\Tedd.RaWe.AspNetCore.csproj", "{6EA44385-629E-4AB6-957A-3594045ABF6D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tedd.RaWe.Web", "Tedd.RaWe.Web\Tedd.RaWe.Web.csproj", "{42CC22E7-753E-43A6-9DE4-0407C9F39553}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -45,6 +47,10 @@ Global
 		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6EA44385-629E-4AB6-957A-3594045ABF6D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{42CC22E7-753E-43A6-9DE4-0407C9F39553}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{42CC22E7-753E-43A6-9DE4-0407C9F39553}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{42CC22E7-753E-43A6-9DE4-0407C9F39553}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{42CC22E7-753E-43A6-9DE4-0407C9F39553}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

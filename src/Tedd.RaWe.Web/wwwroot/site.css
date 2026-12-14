@@ -1,0 +1,7 @@
+body { margin: 0; background: #f3f6fa; color: #16243b; font: 1.1rem/1.6 system-ui, sans-serif; }
+main { max-width: 36rem; margin: 10vh auto; padding: 2rem; }
+form { display: grid; gap: .6rem; margin: 2rem 0; }
+input, button { font: inherit; padding: .45rem .8rem; border: 1px solid #657891; border-radius: .3rem; }
+button { background: #124598; color: white; cursor: pointer; }
+a { color: #124598; }
+.field-validation-error { color: #9b1515; }

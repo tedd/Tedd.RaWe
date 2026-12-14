@@ -1,0 +1,29 @@
+@page
+@model Tedd.RaWe.Web.Pages.IndexModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RaWe HTTP server</title>
+    <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+    <main>
+        <h1>RaWe HTTP server</h1>
+        <p>This Razor Page runs on ASP.NET Core. Submit a name to render a greeting on the server.</p>
+        <form method="post">
+            <label asp-for="Name"></label>
+            <input asp-for="Name" required maxlength="80">
+            <button type="submit">Greet</button>
+            <span asp-validation-for="Name"></span>
+        </form>
+        @if (Model.Greeting != null)
+        {
+            <p>@Model.Greeting</p>
+        }
+        <a href="/api/greetings/World">View the JSON greeting</a>
+    </main>
+</body>
+</html>
