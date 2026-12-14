@@ -1,12 +1,40 @@
 # Tedd.RaWe
 
-RaWe is a .NET 11 HTTP/1.1 server built on TCP sockets. It passes a synchronous handler four borrowed byte spans for the method, raw request target, header fields and decoded body. The handler returns an HTTP status and a response body. The server copies the reply before reusing the receive buffer.
+RaWe is a .NET 11 HTTP/1.1 server built on TCP sockets. It hosts ASP.NET Core applications through `IServer` and provides a separate synchronous API for handlers that work directly with byte spans.
 
-## Run
+## Run the ASP.NET Core sample
 
 ```powershell
 dotnet build src/Tedd.RaWe.sln -c Release
 dotnet test src/Tedd.RaWe.sln -c Release --no-build
+dotnet run --project src/Tedd.RaWe.Web -c Release --no-build -- --urls http://127.0.0.1:5080
+```
+
+Open [the Razor Page](http://127.0.0.1:5080/) to submit a form with antiforgery validation. The sample also serves a [controller action](http://127.0.0.1:5080/api/greetings/World), a [minimal API](http://127.0.0.1:5080/health) and static CSS.
+
+## Use RaWe in a .NET 11 web project
+
+Reference [Tedd.RaWe.AspNetCore](src/Tedd.RaWe.AspNetCore/Tedd.RaWe.AspNetCore.csproj) and call `UseRaWe()` before building the application. Keep the application's normal service registration, middleware and endpoints.
+
+```csharp
+using Microsoft.AspNetCore.Hosting;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseRaWe();
+builder.Services.AddRazorPages();
+var app = builder.Build();
+app.UseStaticFiles();
+app.MapRazorPages();
+app.Run();
+```
+
+Configure HTTP origins with `--urls`, `ASPNETCORE_URLS` or `UseUrls`. The default is `http://127.0.0.1:5000`. Use an IP address or `localhost` (IPv4 loopback). Port zero selects a free port and `app.Urls` reports the bound addresses after startup. Choose an HTTP-only launch profile. RaWe rejects HTTPS bindings and path bases.
+
+RaWe buffers each request before invoking middleware. Responses stream through `HttpResponse.Body` or `BodyWriter`. RaWe supplies chunked framing when the length is unknown. Leave `Transfer-Encoding` unset. Use `app.UseWebSockets()` for WebSocket endpoints. Host shutdown cancels active requests through `RequestAborted`.
+
+## Run the synchronous sample
+
+```powershell
 dotnet run --project src/Tedd.RaWe.ConsoleUI -c Release --no-build
 ```
 
@@ -35,13 +63,13 @@ Console.ReadLine();
 
 ## Protocol scope
 
-The listener accepts origin-form HTTP/1.1 requests with one Host field, Content-Length or chunked framing, 100-continue, keep-alive and ordered pipelines. Conflicting lengths or transfer encodings close the connection. Header sections are limited to 16 KiB, decoded bodies to 1 MiB and chunk framing to 16 KiB. Each request has a 30-second socket I/O deadline. The default connection limit is 1,024. A connection retains its expanded buffers until it closes.
+The listener accepts origin-form HTTP/1.1 requests with one Host field, Content-Length or chunked framing, 100-continue, keep-alive and ordered pipelines. Conflicting lengths or transfer encodings close the connection. Header sections are limited to 16 KiB, decoded bodies to 1 MiB and chunk framing to 16 KiB. The default connection limit is 1,024. A connection retains its expanded buffers until it closes.
 
-Use on a trusted test network. The parser handles a subset of HTTP, with limited authority and chunk-extension validation. Nonempty chunk trailers are rejected. The server buffers bodies and supports synchronous handlers only. TLS, upgrades, streaming and general response headers are outside this implementation. The previous SAEA prototype and unsafe pool utilities remain excluded from compilation.
+Use on a trusted test network. The parser has limited authority and chunk-extension validation and rejects nonempty chunk trailers. RaWe allows 30 seconds to receive each request. ASP.NET Core application execution and upgraded streams can run longer. Both APIs use plain HTTP/1.1. Native TLS, HTTP/2 and HTTP/3 are unavailable.
 
 ## Compare against Kestrel
 
-After the Release build, run from the repository root.
+These benchmarks compare the synchronous RaWe handler with Kestrel. They do not measure the ASP.NET Core adapter. After the Release build, run from the repository root.
 
 ```powershell
 $bin = 'bin/Release/net11.0'
