@@ -7,6 +7,48 @@ namespace Tedd.RaWe.Server.Tests;
 
 public class ConnectionTests
 {
+    [Theory]
+    [InlineData(200, "OK", 0)]
+    [InlineData(200, "OK", 9)]
+    [InlineData(200, "OK", 10)]
+    [InlineData(200, "OK", 4096)]
+    [InlineData(201, "", 99)]
+    [InlineData(400, "Bad Request", 0)]
+    [InlineData(404, "Not Found", 0)]
+    [InlineData(413, "Payload Too Large", 0)]
+    [InlineData(417, "Expectation Failed", 0)]
+    [InlineData(431, "Request Header Fields Too Large", 0)]
+    [InlineData(500, "Internal Server Error", 0)]
+    public async Task ExactResponseFraming(int status, string reason, int length)
+    {
+        byte[] payload = Encoding.ASCII.GetBytes(new string('z', length));
+        await using var server = new RawHttpServer(new(IPAddress.Loopback, 0),
+            (_, _, _, _) => new HttpReply(status, payload));
+        string result = await Send(server, "GET / HTTP/1.1\r\nHost:x\r\nConnection: close\r\n\r\n");
+        var fields = result.Split("\r\n");
+        Assert.Equal(6, fields.Length);
+        Assert.Equal($"HTTP/1.1 {status} {reason}", fields[0]);
+        Assert.StartsWith("Date: ", fields[1]);
+        Assert.True(DateTimeOffset.TryParseExact(fields[1][6..], "R",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _));
+        Assert.Equal($"Content-Length: {length}", fields[2]);
+        Assert.Equal("Connection: close", fields[3]);
+        Assert.Empty(fields[4]);
+        Assert.Equal(new string('z', length), fields[5]);
+    }
+
+    [Fact]
+    public async Task ChunkedUploadAndFollowingHeadKeepDistinctLengths()
+    {
+        await using var server = new RawHttpServer(new(IPAddress.Loopback, 0), RawHttpServer.Route);
+        var chunks = Enumerable.Range(0, 16).Select(i => new string((char)('a' + i), 4096)).ToArray();
+        string response = await Send(server, "POST /echo HTTP/1.1\r\nHost:x\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + string.Concat(chunks.Select(c => $"1000\r\n{c}\r\n")) + "0\r\n\r\n"
+            + "HEAD /ping HTTP/1.1\r\nHost:x\r\nConnection: close\r\n\r\n");
+        Assert.Contains("Content-Length: 65536\r\n\r\n" + string.Concat(chunks) + "HTTP/1.1 200 OK\r\n", response);
+        Assert.EndsWith("Content-Length: 4\r\nConnection: close\r\n\r\n", response);
+    }
+
     [Fact]
     public async Task CustomRouteReceivesRawTargetHeadersAndBody()
     {

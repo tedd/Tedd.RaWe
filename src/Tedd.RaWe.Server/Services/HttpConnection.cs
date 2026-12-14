@@ -154,10 +154,13 @@ internal sealed class HttpConnection(Socket socket, RequestHandler handler, Canc
 
     private void WriteResponse(int status, ReadOnlySpan<byte> body, bool close, bool head)
     {
-        output.Write("HTTP/1.1 "u8);
-        Utf8Formatter.TryFormat(status, output.GetSpan(12), out int n);
-        output.Advance(n);
-        output.Write(status switch
+        // One reservation covers the longest reason, both decimal fields and Connection: close.
+        var header = output.GetSpan(160);
+        "HTTP/1.1 "u8.CopyTo(header);
+        int pos = "HTTP/1.1 "u8.Length;
+        Utf8Formatter.TryFormat(status, header[pos..], out int n);
+        pos += n;
+        ReadOnlySpan<byte> reason = status switch
         {
             200 => " OK"u8,
             400 => " Bad Request"u8,
@@ -167,15 +170,20 @@ internal sealed class HttpConnection(Socket socket, RequestHandler handler, Canc
             431 => " Request Header Fields Too Large"u8,
             500 => " Internal Server Error"u8,
             _ => " "u8
-        });
-        output.Write("\r\nDate: "u8);
-        Utf8Formatter.TryFormat(DateTime.UtcNow, output.GetSpan(29), out n, 'R');
-        output.Advance(n);
-        output.Write("\r\nContent-Length: "u8);
-        Utf8Formatter.TryFormat(body.Length, output.GetSpan(10), out n);
-        output.Advance(n);
-        if (close) output.Write("\r\nConnection: close"u8);
-        output.Write("\r\n\r\n"u8);
+        };
+        reason.CopyTo(header[pos..]);
+        pos += reason.Length;
+        "\r\nDate: "u8.CopyTo(header[pos..]);
+        pos += "\r\nDate: "u8.Length;
+        Utf8Formatter.TryFormat(DateTime.UtcNow, header[pos..], out n, 'R');
+        pos += n;
+        "\r\nContent-Length: "u8.CopyTo(header[pos..]);
+        pos += "\r\nContent-Length: "u8.Length;
+        Utf8Formatter.TryFormat(body.Length, header[pos..], out n);
+        pos += n;
+        ReadOnlySpan<byte> end = close ? "\r\nConnection: close\r\n\r\n"u8 : "\r\n\r\n"u8;
+        end.CopyTo(header[pos..]);
+        output.Advance(pos + end.Length);
         if (!head) output.Write(body);
     }
 }
