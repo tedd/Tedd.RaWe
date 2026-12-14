@@ -1,0 +1,13 @@
+pair,server,workload,clients,depth,requests,rps
+1,Kestrel,api,32,1,706004,140981
+1,RaWe,api,32,1,809928,161422
+2,RaWe,api,32,1,810296,162028
+2,Kestrel,api,32,1,753961,150375
+3,Kestrel,api,32,1,725666,145106
+3,RaWe,api,32,1,900468,178988
+4,RaWe,api,32,1,896235,179216
+4,Kestrel,api,32,1,748638,149706
+5,Kestrel,api,32,1,703986,140323
+5,RaWe,api,32,1,847490,169473
+6,RaWe,api,32,1,873437,174660
+6,Kestrel,api,32,1,755557,151089

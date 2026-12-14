@@ -3,12 +3,14 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-bool realistic = args.Length == 3 && args[2] == "--realistic";
-if (args.Length != 2 && !realistic)
-    throw new ArgumentException("Supply RaWe and Kestrel host DLL paths and optionally --realistic.");
-Workload[] workloads = realistic
-    ? [new("api", 32, 1), new("api", 32, 8), new("upload", 8, 1)]
-    : [new("small", 32, 1), new("small", 32, 16)];
+Workload[] workloads = args switch
+{
+    [_, _] => [new("small", 32, 1), new("small", 32, 16)],
+    [_, _, "--api"] => [new("api", 32, 1)],
+    [_, _, "--realistic"] => [new("api", 32, 1), new("api", 32, 8), new("upload", 8, 1)],
+    _ => throw new ArgumentException("Supply RaWe and Kestrel host DLL paths and optionally --api or --realistic.")
+};
+bool realistic = args.Length == 3;
 string directory = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? Path.GetTempPath(), "Tedd.DotNetLab");
 Directory.CreateDirectory(directory);
 string mutex = Path.Combine(directory, "measurement.lock");

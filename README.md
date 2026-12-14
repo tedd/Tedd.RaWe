@@ -82,7 +82,7 @@ The driver holds an exclusive file handle on `%TEMP%\Tedd.DotNetLab\measurement.
 
 ### API and upload workloads
 
-Append `--realistic` to the command above. Each server runs three workloads in order, with two seconds of warmup and five seconds of measurement per workload. These are closed-loop tests. Each client waits for its entire batch of replies before sending the next batch.
+Append `--realistic` to run all three workloads or `--api` to run only the API workload with 32 connections and one outstanding request per connection. Each workload uses two seconds of warmup and five seconds of measurement. Each client waits for its entire batch of replies before sending the next batch.
 
 - **API** uses 32 connections, first at depth 1 and then at depth 8. Equal shares of requests target ping with a query, a 4 KiB POST echo, health and a missing route. Headers include a 256-byte session value, request ID, user agent, language and encoding preferences.
 - **Upload** uses eight connections at depth 1. Clients alternate 64 KiB fixed-length and chunked POSTs. The 16 chunks carry distinct data in reverse order so a misplaced chunk or stale response fails validation. Kestrel streams fixed-length echoes and buffers chunked echoes in a MemoryStream. RaWe buffers both.
@@ -96,6 +96,8 @@ Append `--realistic` to the command above. Each server runs three workloads in o
 | Upload | 1 | 21,570 | 16,374 | 6/6 |
 
 These figures include client validation on the same machine. The [response writer measurements](src/Tedd.RaWe.Benchmarks/response-writer.md) isolate header construction and describe the x64 and EventPipe findings.
+
+In a [separate six-pair API run](src/Tedd.RaWe.Benchmarks/api-depth-one-win-x64.csv) with `--api`, RaWe led in all six pairs. Median throughput was 172,067 requests/s for RaWe and 147,406 for Kestrel (1.17×). The [depth-one profile](src/Tedd.RaWe.Benchmarks/api-depth-one.md) covers socket calls, async allocations and Tier 1 x64 code.
 
 ### Small requests
 

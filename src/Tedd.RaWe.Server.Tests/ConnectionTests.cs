@@ -8,6 +8,52 @@ namespace Tedd.RaWe.Server.Tests;
 public class ConnectionTests
 {
     [Fact]
+    public async Task IndependentKeepAliveClientsReceiveEachReplyBeforeSendingTheNextRequest()
+    {
+        const int clients = 32;
+        await using var server = new RawHttpServer(new(IPAddress.Loopback, 0), RawHttpServer.Route, clients);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = deadline.Token;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int connected = 0;
+        await Task.WhenAll(Enumerable.Range(0, clients).Select(ExerciseClient));
+
+        async Task ExerciseClient(int id)
+        {
+            using var client = new TcpClient { NoDelay = true };
+            await client.ConnectAsync(server.Endpoint, token);
+            var stream = client.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            if (Interlocked.Increment(ref connected) == clients) ready.SetResult();
+            await ready.Task.WaitAsync(token);
+
+            for (int cycle = 0; cycle < 4; cycle++)
+            {
+                string body = $"{id:D2}-{cycle}-".PadRight(4096, (char)('a' + cycle));
+                await Exchange("GET /ping?i=1", "", "200 OK", "PONG");
+                await Exchange("POST /echo", body, "200 OK", body);
+                await Exchange("GET /health", "", "200 OK", "OK");
+                await Exchange("GET /missing", "", "404 Not Found", "");
+            }
+
+            async Task Exchange(string route, string payload, string status, string expected)
+            {
+                string length = payload.Length == 0 ? "" : $"Content-Length: {payload.Length}\r\n";
+                string request = $"{route} HTTP/1.1\r\nHost: localhost\r\nCookie: session={new string('s', 256)}\r\n{length}\r\n{payload}";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(request), token);
+                Assert.Equal($"HTTP/1.1 {status}", await reader.ReadLineAsync(token));
+                Assert.StartsWith("Date: ", await reader.ReadLineAsync(token));
+                Assert.Equal($"Content-Length: {expected.Length}", await reader.ReadLineAsync(token));
+                Assert.Equal("", await reader.ReadLineAsync(token));
+                if (expected.Length == 0) return;
+                var reply = new char[expected.Length];
+                Assert.Equal(reply.Length, await reader.ReadBlockAsync(reply.AsMemory(), token));
+                Assert.Equal(expected, new string(reply));
+            }
+        }
+    }
+
+    [Fact]
     public async Task AsyncHandlerRetainsDecodedBodyUntilItReturns()
     {
         await using var server = new RawHttpServer(new(IPAddress.Loopback, 0), async (socket, request, token) =>
