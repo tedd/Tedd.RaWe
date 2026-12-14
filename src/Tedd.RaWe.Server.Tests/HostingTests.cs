@@ -31,6 +31,60 @@ public class HostingTests
     public record Message(string Text);
 
     [Fact]
+    public async Task StopCancelsAnActiveRequestAndReleasesAllListeners()
+    {
+        await using var app = Create();
+        app.Urls.Add("http://127.0.0.1:0");
+        app.Urls.Add("http://localhost:0");
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.MapGet("/wait", async context =>
+        {
+            using var registration = context.RequestAborted.Register(() => stopped.TrySetResult());
+            await context.Response.WriteAsync("started");
+            await Task.Delay(Timeout.Infinite, context.RequestAborted);
+        });
+        app.MapGet("/", () => "running");
+        await app.StartAsync();
+        var urls = app.Urls.Select(address => new Uri(address)).ToArray();
+        Assert.Equal(2, urls.Length);
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        Assert.Equal("running", await client.GetStringAsync(urls[0]));
+        using var active = await client.GetAsync(new Uri(urls[1], "/wait"), HttpCompletionOption.ResponseHeadersRead);
+        await app.StopAsync().WaitAsync(client.Timeout);
+        Assert.True(stopped.Task.IsCompletedSuccessfully);
+        foreach (var url in urls)
+            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(url));
+    }
+
+    [Fact]
+    public async Task RefusesHttpsInsteadOfBindingPlainHttp()
+    {
+        await using var app = Create();
+        app.Urls.Add("https://127.0.0.1:0");
+        await Assert.ThrowsAsync<NotSupportedException>(() => app.StartAsync());
+    }
+
+    [Fact]
+    public async Task ExplicitCompletionFlushesBufferedWriterAndFreezesHeaders()
+    {
+        await using var app = Create();
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.MapGet("/", async context =>
+        {
+            var response = context.Response;
+            response.ContentLength = 3;
+            "abc"u8.CopyTo(response.BodyWriter.GetSpan(3));
+            response.BodyWriter.Advance(3);
+            await response.CompleteAsync();
+            completed.SetResult(response.HasStarted && response.Headers.IsReadOnly);
+        });
+        await app.StartAsync();
+        using var client = Client(app);
+        Assert.Equal("abc", await client.GetStringAsync("/"));
+        Assert.True(await completed.Task.WaitAsync(client.Timeout));
+    }
+
+    [Fact]
     public async Task CookieAuthenticationAndSessionSurviveRedirect()
     {
         await using var app = Create(services =>
