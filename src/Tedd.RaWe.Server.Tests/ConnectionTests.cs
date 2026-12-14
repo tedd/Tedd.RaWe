@@ -7,6 +7,21 @@ namespace Tedd.RaWe.Server.Tests;
 
 public class ConnectionTests
 {
+    [Fact]
+    public async Task AsyncHandlerRetainsDecodedBodyUntilItReturns()
+    {
+        await using var server = new RawHttpServer(new(IPAddress.Loopback, 0), async (socket, request, token) =>
+        {
+            await Task.Yield();
+            using var stream = new NetworkStream(socket);
+            await stream.WriteAsync(request.Body, token);
+            return request.Close;
+        });
+        string response = await Send(server, "POST / HTTP/1.1\r\nHost:x\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + "3\r\none\r\n0\r\n\r\nPOST / HTTP/1.1\r\nHost:x\r\nConnection: close\r\nContent-Length: 3\r\n\r\ntwo");
+        Assert.Equal("onetwo", response);
+    }
+
     [Theory]
     [InlineData(200, "OK", 0)]
     [InlineData(200, "OK", 9)]

@@ -5,7 +5,14 @@ using static Tedd.RaWe.Server.Services.HttpRequestParser;
 
 namespace Tedd.RaWe.Server.Services;
 
-internal sealed class HttpConnection(Socket socket, RequestHandler handler, CancellationTokenSource timeout) : IDisposable
+// Memory remains valid until the application returns. True ends the HTTP connection.
+internal delegate ValueTask<bool> AsyncRequestHandler(Socket socket, IncomingRequest request, CancellationToken token);
+
+internal readonly record struct IncomingRequest(ReadOnlyMemory<byte> Method, ReadOnlyMemory<byte> Target,
+    ReadOnlyMemory<byte> Headers, ReadOnlyMemory<byte> Body, ReadOnlyMemory<byte> ReadAhead, bool Close);
+
+internal sealed class HttpConnection(Socket socket, RequestHandler? handler, CancellationTokenSource timeout,
+    AsyncRequestHandler? application) : IDisposable
 {
     private byte[] input = ArrayPool<byte>.Shared.Rent(MaxHeaders);
     private readonly ArrayBufferWriter<byte> output = new(4096);
@@ -46,7 +53,17 @@ internal sealed class HttpConnection(Socket socket, RequestHandler handler, Canc
                 while (end < next) await ReadAsync();
             }
 
-            if (!Dispatch(head, body)) { await FailAsync(500); return; }
+            if (application != null)
+            {
+                int target = start + head.MethodLength + 1;
+                int fields = target + head.TargetLength + 11;
+                var request = new IncomingRequest(input.AsMemory(start, head.MethodLength),
+                    input.AsMemory(target, head.TargetLength), input.AsMemory(fields, body - fields - 2),
+                    input.AsMemory(body, head.Length), input.AsMemory(next, end - next), head.Close);
+                timeout.CancelAfter(Timeout.Infinite);
+                if (await application(socket, request, timeout.Token)) return;
+            }
+            else if (!Dispatch(head, body)) { await FailAsync(500); return; }
             start = next;
             if (head.Close || start == end || output.WrittenCount >= 32768) await FlushAsync();
             if (head.Close) return;
@@ -68,7 +85,7 @@ internal sealed class HttpConnection(Socket socket, RequestHandler handler, Canc
         HttpReply reply;
         try
         {
-            reply = handler(method, input.AsSpan(target, head.TargetLength),
+            reply = handler!(method, input.AsSpan(target, head.TargetLength),
                 input.AsSpan(fields, body - fields - 2), input.AsSpan(body, head.Length));
         }
         catch (Exception) { return false; }

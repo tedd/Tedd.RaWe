@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Remove="ObjectPools/**/*.cs;Utils/**/*.cs;Structs/**/*.cs;Services/SaeaWebServer.cs;Services/SimpleHttpServer.cs;RaWeServer.cs;ServerHeaders.cs;Constants.cs" />
     <InternalsVisibleTo Include="Tedd.RaWe.Server.Tests" />
+    <InternalsVisibleTo Include="Tedd.RaWe.AspNetCore" />
   </ItemGroup>
 </Project>

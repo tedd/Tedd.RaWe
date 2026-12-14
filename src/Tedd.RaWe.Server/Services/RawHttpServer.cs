@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Buffers.Text;
 using System.Net;
 using System.Net.Sockets;
 
@@ -19,15 +17,22 @@ public sealed class RawHttpServer : IAsyncDisposable
     private readonly Socket listener;
     private readonly CancellationTokenSource stop = new();
     private readonly SemaphoreSlim slots;
-    private readonly RequestHandler handler;
+    private readonly RequestHandler? handler;
+    private readonly AsyncRequestHandler? application;
     private readonly Task accepting;
     private readonly int capacity;
     public IPEndPoint Endpoint { get; }
 
     public RawHttpServer(IPEndPoint endpoint, RequestHandler handler, int maxConnections = 1024)
+        : this(endpoint, handler ?? throw new ArgumentNullException(nameof(handler)), null, maxConnections) { }
+
+    internal RawHttpServer(IPEndPoint endpoint, AsyncRequestHandler application, int maxConnections = 1024)
+        : this(endpoint, null, application, maxConnections) { }
+
+    private RawHttpServer(IPEndPoint endpoint, RequestHandler? handler, AsyncRequestHandler? application, int maxConnections)
     {
-        ArgumentNullException.ThrowIfNull(handler);
         this.handler = handler;
+        this.application = application;
         capacity = maxConnections;
         slots = new(maxConnections, maxConnections);
         listener = new(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -87,13 +92,14 @@ public sealed class RawHttpServer : IAsyncDisposable
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             client.NoDelay = true;
-            using var connection = new HttpConnection(client, handler, timeout);
+            using var connection = new HttpConnection(client, handler, timeout, application);
             await connection.RunAsync().ConfigureAwait(false);
             client.Shutdown(SocketShutdown.Send);
         }
         catch (OperationCanceledException) { }
         catch (SocketException) { }
-        catch (EndOfStreamException) { }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
         finally
         {
             client.Dispose();
