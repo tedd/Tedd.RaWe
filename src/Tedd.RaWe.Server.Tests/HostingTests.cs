@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,11 +16,12 @@ namespace Tedd.RaWe.Server.Tests;
 
 public class HostingTests
 {
-    private static WebApplication Create()
+    private static WebApplication Create(Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseRaWe().UseUrls("http://127.0.0.1:0");
+        configure?.Invoke(builder.Services);
         return builder.Build();
     }
 
@@ -23,6 +29,63 @@ public class HostingTests
         new() { BaseAddress = new Uri(app.Urls.Single()), Timeout = TimeSpan.FromSeconds(10) };
 
     public record Message(string Text);
+
+    [Fact]
+    public async Task CookieAuthenticationAndSessionSurviveRedirect()
+    {
+        await using var app = Create(services =>
+        {
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
+            services.AddDistributedMemoryCache();
+            services.AddSession();
+            services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+            services.AddAuthorization();
+        });
+        app.UseSession();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapPost("/login", async context =>
+        {
+            context.Session.SetString("value", "abc");
+            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "Ada")], "test");
+            await context.SignInAsync(new ClaimsPrincipal(identity));
+            context.Response.Redirect("/private");
+        });
+        app.MapGet("/private", (HttpContext context) =>
+            context.User.Identity!.Name + ":" + context.Session.GetString("value")).RequireAuthorization();
+        await app.StartAsync();
+        using var client = Client(app);
+        using var anonymous = await client.GetAsync("/private");
+        Assert.NotEqual(HttpStatusCode.OK, anonymous.StatusCode);
+        using var response = await client.PostAsync("/login", null);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("Ada:abc", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task MultipartFileRoundTripsThroughResponseCompression()
+    {
+        await using var app = Create(services => services.AddResponseCompression());
+        app.UseResponseCompression();
+        app.MapPost("/upload", async context =>
+        {
+            var form = await context.Request.ReadFormAsync();
+            context.Response.ContentType = "text/plain";
+            await form.Files["file"]!.CopyToAsync(context.Response.Body);
+        });
+        await app.StartAsync();
+        using var client = Client(app);
+        client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip");
+        using var content = new MultipartFormDataContent();
+        string text = new string('x', 4096);
+        content.Add(new StringContent(text), "file", "file.txt");
+        using var response = await client.PostAsync("/upload", content);
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("gzip", response.Content.Headers.ContentEncoding);
+        using var gzip = new System.IO.Compression.GZipStream(await response.Content.ReadAsStreamAsync(),
+            System.IO.Compression.CompressionMode.Decompress);
+        Assert.Equal(text, await new StreamReader(gzip).ReadToEndAsync());
+    }
 
     [Fact]
     public async Task WebSocketMiddlewareExchangesFrames()
