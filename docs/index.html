@@ -4,48 +4,70 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Tedd.RaWe · A .NET 11 HTTP/1.1 server</title>
-  <meta name="description" content="An experimental HTTP/1.1 server for ASP.NET Core applications and synchronous byte-span handlers. Compare loopback throughput with Kestrel.">
+  <meta name="description" content="Host ASP.NET Core applications on RaWe, an experimental .NET 11 HTTP/1.1 server. Compare small-request and API throughput with Kestrel.">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="https://tedd.no/shared/project.css">
   <script src="https://tedd.no/shared/project.js"></script>
 </head>
 <body>
-  <header><nav><a class="brand" href="#top">TEDD / RAWE</a><a href="#benchmarks">Benchmarks</a><a href="https://github.com/tedd/Tedd.RaWe" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></header>
+  <header><nav><a class="brand" href="#top">TEDD / RAWE</a><a href="#benchmarks">Benchmarks</a><a href="#get-started">Get started</a><a href="#support">Support</a><a href="https://github.com/tedd/Tedd.RaWe">GitHub ↗</a></nav></header>
   <main id="top">
     <section class="hero">
       <div>
-        <p class="eyebrow">Tedd.RaWe / .NET 11</p>
-        <h1>HTTP/1.1 in <em>four byte spans.</em></h1>
-        <p>RaWe is an experimental HTTP server built on TCP sockets. Host ASP.NET Core applications with <code>builder.WebHost.UseRaWe()</code> or read the method, raw target, headers and decoded body directly in a synchronous handler.</p>
+        <h1>An HTTP/1.1 server for ASP.NET Core</h1>
+        <p>RaWe is an experimental .NET 11 server built on TCP sockets. Use <code>UseRaWe()</code> to host an ASP.NET Core application with its existing middleware and endpoints. For direct socket-based HTTP handling, a synchronous API exposes the request method, raw target, headers and decoded body as byte spans.</p>
+        <p><a href="#get-started">Run a minimal API with RaWe</a></p>
       </div>
       <figure>
-        <figcaption>One request · echo handler</figcaption>
-        <pre><code><b>POST</b> /echo HTTP/1.1
-Host: localhost
-Content-Length: 5
+        <figcaption>ASP.NET Core · Program.cs</figcaption>
+        <pre><code>using Microsoft.AspNetCore.Hosting;
 
-hello</code></pre>
-        <pre><code>HTTP/1.1 <b>200 OK</b>
-Content-Length: 5
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseRaWe();
 
-hello</code></pre>
+var app = builder.Build();
+app.MapGet("/health", () =&gt; new { ready = true });
+app.Run();</code></pre>
       </figure>
     </section>
     <section id="benchmarks">
-      <p class="eyebrow">Loopback / requests per second</p>
-      <h2>How much does pipelining help?</h2>
-      <p>With 32 simultaneous connections, each client sent a mix of ping, health, 256-byte echo and missing-route requests. At depth 16, each connection could have 16 requests in flight. The client checked every reply.</p>
+      <h2>RaWe vs. Kestrel throughput</h2>
+      <p>These loopback benchmarks compare RaWe’s synchronous handler with a Kestrel HTTP/1.1 host. Results apply to these handlers. ASP.NET Core applications hosted through <code>UseRaWe()</code> require separate measurements.</p>
       <table>
-        <caption>Synchronous RaWe handler and Kestrel · median of six pairs</caption>
-        <thead><tr><th>Depth</th><th>RaWe</th><th>Kestrel</th><th>Ratio</th></tr></thead>
+        <caption>Median requests per second across six paired runs per row</caption>
+        <thead><tr><th scope="col">Workload</th><th scope="col">Depth</th><th scope="col">RaWe</th><th scope="col">Kestrel</th><th scope="col">RaWe / Kestrel</th></tr></thead>
         <tbody>
-          <tr><th>1</th><td>97,758</td><td>78,904</td><td>1.24×</td></tr>
-          <tr><th>16</th><td>1,380,273</td><td>827,137</td><td>1.67×</td></tr>
+          <tr><th scope="row">Small replies</th><td>1</td><td>97,758</td><td>78,904</td><td>1.24×</td></tr>
+          <tr><th scope="row">Small replies</th><td>16</td><td>1,380,273</td><td>827,137</td><td>1.67×</td></tr>
+          <tr><th scope="row">API traffic</th><td>1</td><td>179,684</td><td>160,793</td><td>1.12×</td></tr>
+          <tr><th scope="row">API traffic</th><td>8</td><td>483,370</td><td>502,877</td><td>0.96×</td></tr>
         </tbody>
       </table>
-      <p>Windows x64, Ryzen 9 5950X, .NET 11.0.1. Each run used one second of warmup and three seconds of measurement on the same machine as the client. Results varied, especially at depth 1, where Kestrel ranged from 21,728 to 81,786 requests per second. The two hosts use different routing and body handling.</p>
-      <h2>Where it fits</h2>
-      <p>Use RaWe on trusted test networks. It supports keep-alive, ordered pipelines and chunked requests. Headers are limited to 16 KiB and decoded bodies to 1 MiB. The ASP.NET Core adapter streams responses and supports WebSockets. The listener accepts plain HTTP/1.1 only.</p>
+      <ul>
+        <li><strong>Small replies</strong> mix ping, health, a 256-byte POST echo and a missing route. Each run used 1 second of warmup and 3 seconds of measurement. Kestrel ranged from 21,728 to 81,786 requests/s at depth 1. <a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/loopback-win-x64.csv">Small-reply results</a></li>
+        <li><strong>API traffic</strong> uses the same route mix with a 4 KiB POST echo, a 256-byte session cookie value and additional request headers. Each run used 2 seconds of warmup and 5 seconds of measurement. A separate depth-1 run measured 172,067 requests/s for RaWe and 147,406 for Kestrel (1.17×). <a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/realistic-win-x64.csv">API results</a> · <a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/api-depth-one-win-x64.csv">Separate depth-1 run</a></li>
+      </ul>
+      <p>Each workload used 32 concurrent connections. Depth is the number of requests sent on a connection before waiting for replies. The client and server shared a Windows x64 machine with a Ryzen 9 5950X and .NET 11.0.1. The client verified every response’s status, declared length and body.</p>
+      <p><a href="https://github.com/tedd/Tedd.RaWe#compare-against-kestrel">Reproduce the benchmark</a></p>
+    </section>
+    <section id="get-started">
+      <h2>Run an ASP.NET Core app</h2>
+      <p>With the .NET 11 SDK, clone the repository and start its sample site from the checkout.</p>
+      <pre class="command"><code>git clone https://github.com/tedd/Tedd.RaWe.git
+cd Tedd.RaWe
+dotnet run --project src/Tedd.RaWe.Web -c Release -- --urls http://127.0.0.1:5080</code></pre>
+      <p>Open <code>http://127.0.0.1:5080/</code> for the Razor Pages form, <code>/api/greetings/World</code> for an MVC controller, or <code>/health</code> for a JSON minimal API.</p>
+      <p>To use RaWe in your own .NET 11 web project, add a project reference to <code>src/Tedd.RaWe.AspNetCore/Tedd.RaWe.AspNetCore.csproj</code> in your RaWe checkout. Add <code>builder.WebHost.UseRaWe()</code> before <code>builder.Build()</code>, as shown above. Use <code>--urls</code>, <code>ASPNETCORE_URLS</code> or <code>UseUrls</code> to bind an HTTP address. The default is <code>http://127.0.0.1:5000</code>.</p>
+    </section>
+    <section id="support">
+      <h2>ASP.NET Core and HTTP support</h2>
+      <ul>
+        <li><strong>Endpoints and UI</strong> include minimal APIs, MVC controllers, Razor Pages with antiforgery validation, Razor component rendering and static files.</li>
+        <li><strong>Middleware</strong> includes cookie authentication, session state and response compression. WebSocket endpoints use <code>app.UseWebSockets()</code>. Integration tests also exercise SignalR hub calls.</li>
+        <li><strong>HTTP/1.1</strong> supports keep-alive, ordered pipelining, chunked requests, <code>100 Continue</code> and streaming responses. RaWe buffers requests before running middleware, with limits of 16 KiB for headers and 1 MiB for the decoded body.</li>
+      </ul>
+      <p>Use RaWe on trusted test networks. Its listener accepts plain HTTP/1.1. Native TLS, HTTP/2 and HTTP/3 are unavailable.</p>
+      <p><a href="https://github.com/tedd/Tedd.RaWe#protocol-scope">Protocol details and limits</a> · <a href="https://github.com/tedd/Tedd.RaWe#run-the-synchronous-sample">Synchronous handler example</a></p>
     </section>
   </main>
 </body>
