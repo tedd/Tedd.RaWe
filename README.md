@@ -69,7 +69,26 @@ Use on a trusted test network. The parser has limited authority and chunk-extens
 
 ## Compare against Kestrel
 
-These benchmarks compare the synchronous RaWe handler with Kestrel. They do not measure the ASP.NET Core adapter. After the Release build, run from the repository root.
+### Same ASP.NET Core application
+
+Run from the repository root with the .NET 11 SDK.
+
+```powershell
+dotnet run --project src/Tedd.RaWe.Benchmarks -c Release -- --aspnetcore
+```
+
+The driver starts the same minimal API in a fresh process for each host, alternating which host runs first across six pairs. Both use HTTP/1.1 over IPv4 loopback with logging disabled. RaWe runs via `UseRaWe()` and Kestrel listens in HTTP/1.1 mode.
+
+- **Text** sends `GET /ping` and receives `PONG`.
+- **JSON** sends `POST /api/orders` with `{"product":"widget","quantity":3,"unitPrice":7}`. ASP.NET Core binds the JSON body, the endpoint computes the order total, and ASP.NET Core serializes `{"product":"widget","total":21}`.
+
+Each workload uses 32 concurrent client workers, persistent HTTP connections and one outstanding request per worker. A three-second warmup is followed by five seconds of measurement using the same connection pool. The client verifies HTTP version, status, media type and body for each response. Client and server share the same machine.
+
+[Measured Windows x64 results](src/Tedd.RaWe.Benchmarks/aspnetcore-win-x64.csv)
+
+### Synchronous handler
+
+The remaining benchmarks compare the synchronous RaWe handler with a Kestrel host. After the Release build, run from the repository root.
 
 ```powershell
 $bin = 'bin/Release/net11.0'
@@ -80,7 +99,7 @@ dotnet "src/Tedd.RaWe.Benchmarks/$bin/Tedd.RaWe.Benchmarks.dll" `
 
 The driver holds an exclusive file handle on `%TEMP%\Tedd.DotNetLab\measurement.lock` for each pair. Each pair starts fresh servers in alternating order on ephemeral loopback ports. Every response must match the expected status, Content-Length and payload.
 
-### API and upload workloads
+#### API and upload workloads
 
 Append `--realistic` to run all three workloads or `--api` to run only the API workload with 32 connections and one outstanding request per connection. Each workload uses two seconds of warmup and five seconds of measurement. Each client waits for its entire batch of replies before sending the next batch.
 
@@ -99,7 +118,7 @@ These figures include client validation on the same machine. The [response write
 
 In a [separate six-pair API run](src/Tedd.RaWe.Benchmarks/api-depth-one-win-x64.csv) with `--api`, RaWe led in all six pairs. Median throughput was 172,067 requests/s for RaWe and 147,406 for Kestrel (1.17×). The [depth-one profile](src/Tedd.RaWe.Benchmarks/api-depth-one.md) covers socket calls, async allocations and Tier 1 x64 code.
 
-### Small requests
+#### Small requests
 
 The default workload uses 32 concurrent connections, one second of warmup and three seconds of measurement per depth. Requests cycle through ping with a query, a 256-byte POST echo, health and a missing route.
 

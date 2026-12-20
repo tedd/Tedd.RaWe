@@ -3,18 +3,26 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
+if (args is ["--serve", "RaWe" or "Kestrel"])
+{
+    await HostedBenchmark.ServeAsync(args[1] == "RaWe");
+    return;
+}
+
+bool hosted = args is ["--aspnetcore"];
 Workload[] workloads = args switch
 {
+    ["--aspnetcore"] => [new("text", 32, 1), new("json", 32, 1)],
     [_, _] => [new("small", 32, 1), new("small", 32, 16)],
     [_, _, "--api"] => [new("api", 32, 1)],
     [_, _, "--realistic"] => [new("api", 32, 1), new("api", 32, 8), new("upload", 8, 1)],
-    _ => throw new ArgumentException("Supply RaWe and Kestrel host DLL paths and optionally --api or --realistic.")
+    _ => throw new ArgumentException("Use --aspnetcore or supply RaWe and Kestrel host DLL paths and optionally --api or --realistic.")
 };
-bool realistic = args.Length == 3;
+bool includeWorkload = hosted || args.Length == 3;
 string directory = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? Path.GetTempPath(), "Tedd.DotNetLab");
 Directory.CreateDirectory(directory);
 string mutex = Path.Combine(directory, "measurement.lock");
-Console.WriteLine(realistic
+Console.WriteLine(includeWorkload
     ? "pair,server,workload,clients,depth,requests,rps"
     : "pair,server,depth,requests,rps");
 for (int pair = 1; pair <= 6; pair++)
@@ -23,24 +31,43 @@ for (int pair = 1; pair <= 6; pair++)
     using var lease = await AcquireAsync(mutex);
     foreach (int index in new[] { pair % 2, 1 - pair % 2 })
     {
-        bool raw = index == 0;
+        bool rawe = index == 0;
+        string name = rawe ? "RaWe" : "Kestrel";
         var info = new ProcessStartInfo("dotnet")
         {
-            ArgumentList = { Path.GetFullPath(args[index]), raw ? "127.0.0.1:0" : "0" },
             UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
         };
+        if (hosted)
+        {
+            info.ArgumentList.Add(typeof(HostedBenchmark).Assembly.Location);
+            info.ArgumentList.Add("--serve");
+            info.ArgumentList.Add(name);
+        }
+        else
+        {
+            info.ArgumentList.Add(Path.GetFullPath(args[index]));
+            info.ArgumentList.Add(rawe ? "127.0.0.1:0" : "0");
+        }
         using var host = Process.Start(info)!;
         try
         {
             string line = await host.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
                 ?? throw new IOException("Host exited before binding.");
-            int port = raw ? IPEndPoint.Parse(line.Split(' ')[^1]).Port : new Uri(line).Port;
+            int port = rawe && !hosted ? IPEndPoint.Parse(line.Split(' ')[^1]).Port : new Uri(line).Port;
             foreach (var workload in workloads)
             {
-                await MeasureAsync(port, workload, realistic ? 2 : 1);
-                var result = await MeasureAsync(port, workload, realistic ? 5 : 3);
-                string details = realistic ? $",{workload.Name},{workload.Clients}" : "";
-                Console.WriteLine($"{pair},{(raw ? "RaWe" : "Kestrel")}{details},{workload.Depth},{result.Count},{result.Rate:F0}");
+                (long Count, double Rate) result;
+                if (hosted)
+                {
+                    result = await HostedBenchmark.MeasureAsync(port, workload.Name, workload.Clients);
+                }
+                else
+                {
+                    await MeasureAsync(port, workload, includeWorkload ? 2 : 1);
+                    result = await MeasureAsync(port, workload, includeWorkload ? 5 : 3);
+                }
+                string details = includeWorkload ? $",{workload.Name},{workload.Clients}" : "";
+                Console.WriteLine(FormattableString.Invariant($"{pair},{name}{details},{workload.Depth},{result.Count},{result.Rate:F0}"));
             }
         }
         finally

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Tedd.RaWe · A .NET 11 HTTP/1.1 server</title>
-  <meta name="description" content="Host ASP.NET Core applications on RaWe, an experimental .NET 11 HTTP/1.1 server. Compare small-request and API throughput with Kestrel.">
+  <meta name="description" content="Host ASP.NET Core applications on RaWe, an experimental .NET 11 HTTP/1.1 server. Compare the same ASP.NET Core app on RaWe and Kestrel.">
   <link rel="stylesheet" href="styles.css?v=2">
   <link rel="stylesheet" href="https://tedd.no/shared/project.css">
   <script src="https://tedd.no/shared/project.js"></script>
@@ -32,7 +32,21 @@ app.Run();</code></pre>
     </section>
     <section id="benchmarks">
       <h2>RaWe vs. Kestrel throughput</h2>
-      <p>These loopback benchmarks compare RaWe’s synchronous handler with a Kestrel HTTP/1.1 host. Results apply to these handlers. ASP.NET Core applications hosted through <code>UseRaWe()</code> require separate measurements.</p>
+      <h3 id="aspnetcore-benchmarks">Same ASP.NET Core application</h3>
+      <p>Both servers run the same minimal API. <code>GET /ping</code> returns <code>PONG</code> as plain text. <code>POST /api/orders</code> binds a JSON request body, calculates an order total and serializes a JSON response.</p>
+      <table>
+        <caption>Median requests per second across six paired runs per workload</caption>
+        <thead><tr><th scope="col">Workload</th><th scope="col">RaWe</th><th scope="col">Kestrel</th><th scope="col">RaWe / Kestrel</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Plain text</th><td>47,557</td><td>140,256</td><td>0.34×</td></tr>
+          <tr><th scope="row">JSON API</th><td>52,539</td><td>124,929</td><td>0.42×</td></tr>
+        </tbody>
+      </table>
+      <p>Kestrel led both workloads in all six pairs. Its plain-text throughput ranged from 82,733 to 148,162 requests/s.</p>
+      <p>Each workload used 32 concurrent client workers, with one outstanding request per worker over persistent HTTP/1.1 connections. Each run used 3 seconds of warmup and 5 seconds of measurement. The client verified every response’s HTTP version, status, media type and body. The client and server shared a Windows x64 machine with a Ryzen 9 5950X and .NET 11.0.1.</p>
+      <p><a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/aspnetcore-win-x64.csv">Paired ASP.NET Core results</a> · <a href="https://github.com/tedd/Tedd.RaWe#same-aspnet-core-application">Reproduce the ASP.NET Core benchmark</a></p>
+      <h3>Synchronous handler</h3>
+      <p>These workloads compare RaWe’s synchronous byte-span handler with a Kestrel HTTP/1.1 host.</p>
       <table>
         <caption>Median requests per second across six paired runs per row</caption>
         <thead><tr><th scope="col">Workload</th><th scope="col">Depth</th><th scope="col">RaWe</th><th scope="col">Kestrel</th><th scope="col">RaWe / Kestrel</th></tr></thead>
@@ -48,7 +62,7 @@ app.Run();</code></pre>
         <li><strong>API traffic</strong> uses the same route mix with a 4 KiB POST echo, a 256-byte session cookie value and additional request headers. Each run used 2 seconds of warmup and 5 seconds of measurement. A separate depth-1 run measured 172,067 requests/s for RaWe and 147,406 for Kestrel (1.17×). <a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/realistic-win-x64.csv">API results</a> · <a href="https://github.com/tedd/Tedd.RaWe/blob/main/src/Tedd.RaWe.Benchmarks/api-depth-one-win-x64.csv">Separate depth-1 run</a></li>
       </ul>
       <p>Each workload used 32 concurrent connections. Depth is the number of requests sent on a connection before waiting for replies. The client and server shared a Windows x64 machine with a Ryzen 9 5950X and .NET 11.0.1. The client verified every response’s status, declared length and body.</p>
-      <p><a href="https://github.com/tedd/Tedd.RaWe#compare-against-kestrel">Reproduce the benchmark</a></p>
+      <p><a href="https://github.com/tedd/Tedd.RaWe#synchronous-handler">Reproduce the synchronous handler benchmark</a></p>
     </section>
     <section id="get-started">
       <h2>Run an ASP.NET Core app</h2>

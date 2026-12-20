@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Tedd.RaWe.AspNetCore/Tedd.RaWe.AspNetCore.csproj" />
+  </ItemGroup>
 </Project>
